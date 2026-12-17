@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>デジタルホログラム・トレーディングカードスタジオ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            obsidian: '#090b10',
+            surface: '#111520',
+            panel: '#161b29',
+            accent: '#38bdf8',
+            holo: '#c084fc'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090b10;
+      color: #f1f5f9;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* カスタムスクロールバー */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.45);
+    }
+
+    /* カスタムレンジスライダー */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(51, 65, 85, 0.85);
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      cursor: pointer;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      cursor: pointer;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+    }
+
+    /* 背景グリッド演出 */
+    .studio-bg-grid {
+      background-image:
+        radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.08), transparent 55%),
+        radial-gradient(circle at 80% 75%, rgba(168, 85, 247, 0.07), transparent 50%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    #card-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="studio-bg-grid antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- メインアプリケーションコンテナ -->
+  <div id="app" class="relative w-full h-full flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- 左/中央：3Dカードビューポート領域 -->
+    <main id="viewport-area" class="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden">
+      <!-- Three.js キャンバス -->
+      <canvas id="card-canvas"></canvas>
+
+      <!-- 上部ヘッダーバー（UI非表示モード時はフェードアウト） -->
+      <header id="top-header" class="absolute top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-center justify-between gap-2 pointer-events-none transition-all duration-300">
+        <div class="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/10 shadow-xl">
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-gradient-to-tr from-sky-400 to-purple-400 animate-pulse"></span>
+          <div>
+            <h1 class="text-xs sm:text-sm font-bold tracking-tight text-slate-100 leading-tight">
+              デジタルホログラム・カードスタジオ
+            </h1>
+            <p class="text-[10px] sm:text-[11px] text-slate-400 hidden sm:block">
+              法線×真下ベクトル HSVホログラム &amp; アルファ法線視差レイヤー
+            </p>
+          </div>
+        </div>
+
+        <!-- クイックアクション群 -->
+        <div class="pointer-events-auto flex items-center gap-2">
+          <button
+            id="btn-gyro"
+            type="button"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-white/10 text-slate-200 flex items-center gap-1.5 transition shadow-lg cursor-pointer"
+            title="スマホのジャイロスコープを有効化"
+          >
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+            <span id="gyro-label">ジャイロ</span>
+          </button>
+
+          <button
+            id="btn-reset-tilt"
+            type="button"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-white/10 text-slate-300 transition shadow-lg cursor-pointer hidden sm:inline-flex items-center gap-1"
+            title="カードの傾きを正面に戻す"
+          >
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>正面</span>
+          </button>
+
+          <button
+            id="btn-hide-ui"
+            type="button"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-white/10 text-slate-200 flex items-center gap-1.5 transition shadow-lg cursor-pointer"
+            title="UIを非表示 (ショートカット: H)"
+          >
+            <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+            </svg>
+            <span>UI非表示</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 下部ステータスバッジ（UI非表示時はフェードアウト） -->
+      <div id="bottom-status" class="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-auto z-20 pointer-events-none transition-all duration-300">
+        <div class="inline-flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 rounded-xl bg-slate-900/75 backdrop-blur-md border border-white/10 text-[11px] text-slate-300 shadow-lg">
+          <span class="flex items-center gap-1">
+            <span class="text-slate-400">法線↔真下(0,-1,0):</span>
+            <span id="hud-angle" class="font-mono font-semibold text-sky-300">90.0°</span>
+          </span>
+          <span class="text-slate-600">|</span>
+          <span class="flex items-center gap-1">
+            <span class="text-slate-400">Hue:</span>
+            <span id="hud-hue" class="font-mono font-semibold text-purple-300">0.00</span>
+          </span>
+          <span class="text-slate-600 hidden sm:inline">|</span>
+          <span class="text-slate-400 hidden sm:inline">ドラッグ / マウス移動 / ジャイロで角度変更</span>
+        </div>
+      </div>
+
+      <!-- UI非表示時の復帰ボタン -->
+      <button
+        id="btn-restore-ui"
+        type="button"
+        class="fixed bottom-4 right-4 z-40 px-3.5 py-2.5 rounded-2xl bg-slate-900/85 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-sky-400/40 text-xs font-semibold text-slate-100 shadow-2xl flex items-center gap-2 transition-all duration-300 opacity-0 pointer-events-none translate-y-2 cursor-pointer"
+        title="UIを表示 (ショートカット: H)"
+      >
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+        </svg>
+        <span>UIを表示 (H)</span>
+      </button>
+
+      <!-- トースト通知（alert代替） -->
+      <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-sky-400/40 text-xs font-medium text-sky-100 shadow-2xl transition-all duration-300 opacity-0 pointer-events-none -translate-y-2">
+        通知メッセージ
+      </div>
+    </main>
+
+    <!-- 右側（モバイルでは下部ドロワー/パネル）：コントロール＆5枚画像アップロード -->
+    <aside id="control-panel" class="w-full lg:w-[410px] xl:w-[440px] h-[46vh] lg:h-full bg-panel/95 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-white/10 flex flex-col z-20 transition-all duration-300">
+      <!-- パネルヘッダー -->
+      <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h2 class="text-sm font-bold text-slate-100">レイヤー＆パラメータ設定</h2>
+          <p class="text-[11px] text-slate-400">5枚の画像構成と3Dホログラム・視差調整</p>
+        </div>
+        <button
+          id="btn-sample"
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-sky-500/20 to-purple-500/20 hover:from-sky-500/30 hover:to-purple-500/30 active:scale-95 border border-sky-400/40 text-sky-200 flex items-center gap-1.5 transition cursor-pointer"
+        >
+          <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+          <span>サンプル読込</span>
+        </button>
+      </div>
+
+      <!-- スクロール可能な設定本体 -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+
+        <!-- セクション1: スライダー調整 -->
+        <section class="space-y-3 bg-surface/75 p-3.5 rounded-2xl border border-white/5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">1. 3D・ホログラム・視差パラメータ</h3>
+          </div>
+
+          <!-- 傾き感度 -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-tilt" class="text-slate-300">傾き感度 (Tilt Sensitivity)</label>
+              <span id="val-tilt" class="font-mono text-sky-300">1.00</span>
+            </div>
+            <input id="slider-tilt" type="range" min="0.1" max="2.5" step="0.05" value="1.0" class="studio-slider" />
+          </div>
+
+          <!-- カード＆ホログラム不透明度 -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-opacity" class="text-slate-300">カード透明度 (Card Opacity)</label>
+              <span id="val-opacity" class="font-mono text-sky-300">1.00</span>
+            </div>
+            <input id="slider-opacity" type="range" min="0.1" max="1.0" step="0.01" value="1.0" class="studio-slider" />
+          </div>
+
+          <!-- ホログラム強度 -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-holo" class="text-slate-300">ホログラム加算強度 (Holo Intensity)</label>
+              <span id="val-holo" class="font-mono text-purple-300">0.85</span>
+            </div>
+            <input id="slider-holo" type="range" min="0.0" max="2.0" step="0.05" value="0.85" class="studio-slider" />
+          </div>
+
+          <!-- 法線×真下ベクトル 色相重み -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-hue-weight" class="text-slate-300">法線↔真下(0,-1,0) 色相重み</label>
+              <span id="val-hue-weight" class="font-mono text-purple-300">1.00</span>
+            </div>
+            <input id="slider-hue-weight" type="range" min="0.0" max="3.0" step="0.05" value="1.0" class="studio-slider" />
+          </div>
+
+          <!-- 色相オフセット -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-hue-shift" class="text-slate-300">HSV 色相シフト (Hue Shift)</label>
+              <span id="val-hue-shift" class="font-mono text-purple-300">0.00</span>
+            </div>
+            <input id="slider-hue-shift" type="range" min="0.0" max="1.0" step="0.01" value="0.0" class="studio-slider" />
+          </div>
+
+          <!-- 前面透明PNGの視差量 -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-parallax" class="text-slate-300">前面透明PNG 視差量 (Parallax Z)</label>
+              <span id="val-parallax" class="font-mono text-emerald-300">0.22</span>
+            </div>
+            <input id="slider-parallax" type="range" min="0.0" max="0.8" step="0.01" value="0.22" class="studio-slider" />
+          </div>
+
+          <!-- 前面ノーマルマップ強調度 -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="slider-normal-strength" class="text-slate-300">アルファ部 ノーマルマップ強度</label>
+              <span id="val-normal-strength" class="font-mono text-emerald-300">1.20</span>
+            </div>
+            <input id="slider-normal-strength" type="range" min="0.0" max="2.5" step="0.05" value="1.20" class="studio-slider" />
+          </div>
+        </section>
+
+        <!-- セクション2: ベース3枚（メイン・マスク・白黒ノイズ） -->
+        <section class="space-y-2.5 bg-surface/75 p-3.5 rounded-2xl border border-white/5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">2. ベースカード＆ホログラム画像 (3枚)</h3>
+
+          <!-- 1枚目: メイン画像 -->
+          <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-900/70 border border-white/5">
+            <img id="thumb-main" src="https://placehold.co/96x128/1e293b/38bdf8?text=MAIN" alt="メイン画像プレビュー" class="w-12 h-16 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-800" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">① メイン画像 (Base Main)</div>
+              <p class="text-[10px] text-slate-400 truncate">3D傾斜・透明度・ホログラム加算の対象</p>
+              <label class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-white/10 cursor-pointer transition">
+                <span>画像を選択</span>
+                <input id="input-main" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 2枚目: マスク画像 -->
+          <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-900/70 border border-white/5">
+            <img id="thumb-mask" src="https://placehold.co/96x128/0f172a/cbd5e1?text=MASK" alt="マスク画像プレビュー" class="w-12 h-16 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-800" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">② マスク画像 (Mask)</div>
+              <p class="text-[10px] text-slate-400 truncate">白部分を有効とし全体＆ホログラムに乗算</p>
+              <label class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-white/10 cursor-pointer transition">
+                <span>画像を選択</span>
+                <input id="input-mask" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 3枚目: 白黒ノイズ画像 -->
+          <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-900/70 border border-white/5">
+            <img id="thumb-noise" src="https://placehold.co/96x128/1e1b4b/e879f9?text=NOISE" alt="白黒ノイズプレビュー" class="w-12 h-16 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-800" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">③ 白黒ノイズ画像 (BW Noise → HSV)</div>
+              <p class="text-[10px] text-slate-400 truncate">輝度＋法線×真下角度で虹色HSV色相に変換</p>
+              <label class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-purple-300 border border-white/10 cursor-pointer transition">
+                <span>画像を選択</span>
+                <input id="input-noise" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- セクション3: 追加2枚（透明PNG＋ノーマルマップ） -->
+        <section class="space-y-2.5 bg-surface/75 p-3.5 rounded-2xl border border-white/5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">3. 前面視差レイヤー画像 (追加2枚)</h3>
+
+          <!-- 4枚目: 透明PNGメイン画像 -->
+          <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-900/70 border border-white/5">
+            <img id="thumb-fg" src="https://placehold.co/96x128/064e3b/6ee7b7?text=PNG" alt="透明PNGプレビュー" class="w-12 h-16 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-800" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">④ 前面透明PNG (Transparent PNG)</div>
+              <p class="text-[10px] text-slate-400 truncate">手前Z軸へ視差配置・アルファ領域を抽出</p>
+              <label class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300 border border-white/10 cursor-pointer transition">
+                <span>PNGを選択</span>
+                <input id="input-fg" type="file" accept="image/png,image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 5枚目: ノーマルマップ画像 -->
+          <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-900/70 border border-white/5">
+            <img id="thumb-normal" src="https://placehold.co/96x128/1e3a8a/93c5fd?text=NORM" alt="ノーマルマッププレビュー" class="w-12 h-16 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-800" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold text-slate-200 truncate">⑤ ノーマルマップ (Normal Map)</div>
+              <p class="text-[10px] text-slate-400 truncate">透明PNGのアルファがある法線に掛け合わせ</p>
+              <label class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300 border border-white/10 cursor-pointer transition">
+                <span>画像を選択</span>
+                <input id="input-normal" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * デジタルホログラム・トレーディングカードスタジオ
+     * Three.js + カスタムGLSLシェーダーによるリアルタイム3Dカード描画エンジン
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. 状態管理・パラメータ定義
+      // =========================================================
+      const state = {
+        tiltSensitivity: 1.0,
+        cardOpacity: 1.0,
+        holoIntensity: 0.85,
+        hueAngleWeight: 1.0,
+        hueShift: 0.0,
+        parallaxDepth: 0.22,
+        normalStrength: 1.20,
+
+        // 目標およびスムージング後の回転角 (ラジアン)
+        targetRotX: 0.0,
+        targetRotY: 0.0,
+        currentRotX: 0.0,
+        currentRotY: 0.0,
+
+        // ポインター/タッチドラッグ状態
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+
+        // ジャイロスコープ状態
+        gyroEnabled: false,
+        gyroBaseBeta: null,
+        gyroBaseGamma: null,
+
+        // UI表示状態
+        uiHidden: false
+      };
+
+      // DOM要素参照
+      const dom = {
+        canvas: document.getElementById('card-canvas'),
+        viewport: document.getElementById('viewport-area'),
+        topHeader: document.getElementById('top-header'),
+        bottomStatus: document.getElementById('bottom-status'),
+        controlPanel: document.getElementById('control-panel'),
+        btnHideUi: document.getElementById('btn-hide-ui'),
+        btnRestoreUi: document.getElementById('btn-restore-ui'),
+        btnGyro: document.getElementById('btn-gyro'),
+        gyroLabel: document.getElementById('gyro-label'),
+        btnResetTilt: document.getElementById('btn-reset-tilt'),
+        btnSample: document.getElementById('btn-sample'),
+        hudAngle: document.getElementById('hud-angle'),
+        hudHue: document.getElementById('hud-hue'),
+        toastBox: document.getElementById('toast-box'),
+
+        sliders: {
+          tilt: document.getElementById('slider-tilt'),
+          opacity: document.getElementById('slider-opacity'),
+          holo: document.getElementById('slider-holo'),
+          hueWeight: document.getElementById('slider-hue-weight'),
+          hueShift: document.getElementById('slider-hue-shift'),
+          parallax: document.getElementById('slider-parallax'),
+          normalStrength: document.getElementById('slider-normal-strength')
+        },
+        vals: {
+          tilt: document.getElementById('val-tilt'),
+          opacity: document.getElementById('val-opacity'),
+          holo: document.getElementById('val-holo'),
+          hueWeight: document.getElementById('val-hue-weight'),
+          hueShift: document.getElementById('val-hue-shift'),
+          parallax: document.getElementById('val-parallax'),
+          normalStrength: document.getElementById('val-normal-strength')
+        },
+        inputs: {
+          main: document.getElementById('input-main'),
+          mask: document.getElementById('input-mask'),
+          noise: document.getElementById('input-noise'),
+          fg: document.getElementById('input-fg'),
+          normal: document.getElementById('input-normal')
+        },
+        thumbs: {
+          main: document.getElementById('thumb-main'),
+          mask: document.getElementById('thumb-mask'),
+          noise: document.getElementById('thumb-noise'),
+          fg: document.getElementById('thumb-fg'),
+          normal: document.getElementById('thumb-normal')
+        }
+      };
+
+      let toastTimer = null;
+      function showToast(message) {
+        if (!dom.toastBox) return;
+        dom.toastBox.textContent = message;
+        dom.toastBox.classList.remove('opacity-0', '-translate-y-2');
+        dom.toastBox.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          dom.toastBox.classList.remove('opacity-100', 'translate-y-0');
+          dom.toastBox.classList.add('opacity-0', '-translate-y-2');
+        }, 2600);
+      }
+
+      // =========================================================
+      // 2. 手続き型サンプル画像生成（HTML5 Canvas）
+      // =========================================================
+      function createSampleTextures() {
+        const w = 512;
+        const h = 716; // 標準トレーディングカード比率 (~1 : 1.4)
+
+        // ① メイン画像（サイバー＆クリスタル風のデジタルカードアート）
+        const mainCanvas = document.createElement('canvas');
+        mainCanvas.width = w;
+        mainCanvas.height = h;
+        const mCtx = mainCanvas.getContext('2d');
+
+        const gradBg = mCtx.createLinearGradient(0, 0, w, h);
+        gradBg.addColorStop(0, '#0b132b');
+        gradBg.addColorStop(0.5, '#1c2541');
+        gradBg.addColorStop(1, '#3a506b');
+        mCtx.fillStyle = gradBg;
+        mCtx.fillRect(0, 0, w, h);
+
+        // 幾何学ラインとエネルギーリング
+        mCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        mCtx.lineWidth = 2;
+        for (let i = 0; i < 14; i++) {
+          const r = 40 + i * 24;
+          mCtx.beginPath();
+          mCtx.arc(w * 0.5, h * 0.45, r, 0, Math.PI * 2);
+          mCtx.stroke();
+        }
+
+        // カード枠装飾
+        mCtx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+        mCtx.lineWidth = 6;
+        mCtx.strokeRect(24, 24, w - 48, h - 48);
+
+        // 中央の多角形クリスタル
+        mCtx.save();
+        mCtx.translate(w * 0.5, h * 0.45);
+        mCtx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (i * Math.PI) / 3 - Math.PI / 2;
+          const px = Math.cos(ang) * 125;
+          const py = Math.sin(ang) * 125;
+          if (i === 0) mCtx.moveTo(px, py);
+          else mCtx.lineTo(px, py);
+        }
+        mCtx.closePath();
+        const gemGrad = mCtx.createLinearGradient(-120, -120, 120, 120);
+        gemGrad.addColorStop(0, '#38bdf8');
+        gemGrad.addColorStop(0.5, '#818cf8');
+        gemGrad.addColorStop(1, '#e879f9');
+        mCtx.fillStyle = gemGrad;
+        mCtx.globalAlpha = 0.72;
+        mCtx.fill();
+        mCtx.globalAlpha = 1.0;
+        mCtx.lineWidth = 4;
+        mCtx.strokeStyle = '#f8fafc';
+        mCtx.stroke();
+        mCtx.restore();
+
+        // 下部タイトルプレート描画
+        mCtx.fillStyle = 'rgba(9, 11, 16, 0.72)';
+        mCtx.fillRect(46, h - 128, w - 92, 74);
+        mCtx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+        mCtx.lineWidth = 2;
+        mCtx.strokeRect(46, h - 128, w - 92, 74);
+
+        mCtx.fillStyle = '#f8fafc';
+        mCtx.font = 'bold 26px "Noto Sans JP", sans-serif';
+        mCtx.textAlign = 'center';
+        mCtx.fillText('AETHER PRISM // 001', w * 0.5, h - 82);
+
+        // ② マスク画像（白＝ホログラム＆カード有効領域、黒＝マスク領域）
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = w;
+        maskCanvas.height = h;
+        const kCtx = maskCanvas.getContext('2d');
+        kCtx.fillStyle = '#181818';
+        kCtx.fillRect(0, 0, w, h);
+
+        // 外枠と中央ダイヤ・斜めストライプマスク
+        kCtx.fillStyle = '#ffffff';
+        kCtx.fillRect(34, 34, w - 68, h - 68);
+
+        kCtx.save();
+        kCtx.translate(w * 0.5, h * 0.45);
+        kCtx.rotate(Math.PI / 4);
+        kCtx.fillStyle = '#d4d4d4';
+        kCtx.fillRect(-110, -110, 220, 220);
+        kCtx.restore();
+
+        // ホログラム模様のストライプマスク
+        kCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        for (let y = 70; y < h - 70; y += 28) {
+          kCtx.fillRect(50, y, w - 100, 8);
+        }
+
+        // ③ 白黒ノイズ画像（滑らかな多層ノイズ＋スキャンライン）
+        const noiseCanvas = document.createElement('canvas');
+        noiseCanvas.width = w;
+        noiseCanvas.height = h;
+        const nCtx = noiseCanvas.getContext('2d');
+        const imgData = nCtx.createImageData(w, h);
+        const data = imgData.data;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const nx = x / w;
+            const ny = y / h;
+            // 決定論的かつ滑らかな波＋擬似乱数ブレンド
+            const wave1 = Math.sin(nx * 18.0 + ny * 11.0) * 0.5 + 0.5;
+            const wave2 = Math.cos(nx * 37.0 - ny * 23.0) * 0.5 + 0.5;
+            const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+            const rand = hash - Math.floor(hash);
+            const val = Math.floor((wave1 * 0.45 + wave2 * 0.35 + rand * 0.20) * 255);
+
+            const idx = (y * w + x) * 4;
+            data[idx] = val;
+            data[idx + 1] = val;
+            data[idx + 2] = val;
+            data[idx + 3] = 255;
+          }
+        }
+        nCtx.putImageData(imgData, 0, 0);
+
+        // ④ 前面透明PNG（手前に視差浮遊するエンブレム＆コーナーオーナメント）
+        const fgCanvas = document.createElement('canvas');
+        fgCanvas.width = w;
+        fgCanvas.height = h;
+        const fCtx = fgCanvas.getContext('2d');
+        fCtx.clearRect(0, 0, w, h);
+
+        // 中央の立体リング＆星型コア（アルファあり）
+        fCtx.save();
+        fCtx.translate(w * 0.5, h * 0.45);
+
+        // 外周リング
+        fCtx.beginPath();
+        fCtx.arc(0, 0, 152, 0, Math.PI * 2);
+        fCtx.lineWidth = 14;
+        fCtx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+        fCtx.stroke();
+
+        // 4方向ポインタースパイク
+        fCtx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        for (let i = 0; i < 4; i++) {
+          fCtx.save();
+          fCtx.rotate((i * Math.PI) / 2);
+          fCtx.beginPath();
+          fCtx.moveTo(0, -182);
+          fCtx.lineTo(18, -135);
+          fCtx.lineTo(-18, -135);
+          fCtx.closePath();
+          fCtx.fill();
+          fCtx.restore();
+        }
+
+        // 中心コア
+        const coreGrad = fCtx.createRadialGradient(-20, -20, 8, 0, 0, 56);
+        coreGrad.addColorStop(0, '#ffffff');
+        coreGrad.addColorStop(0.5, '#7dd3fc');
+        coreGrad.addColorStop(1, 'rgba(168, 85, 247, 0.85)');
+        fCtx.beginPath();
+        fCtx.arc(0, 0, 56, 0, Math.PI * 2);
+        fCtx.fillStyle = coreGrad;
+        fCtx.fill();
+        fCtx.restore();
+
+        // ⑤ 前面ノーマルマップ（透明PNGの立体凹凸をエンコード: RGB=(128,128,255)がフラット法線）
+        const normCanvas = document.createElement('canvas');
+        normCanvas.width = w;
+        normCanvas.height = h;
+        const nmCtx = normCanvas.getContext('2d');
+        nmCtx.fillStyle = 'rgb(128, 128, 255)';
+        nmCtx.fillRect(0, 0, w, h);
+
+        nmCtx.save();
+        nmCtx.translate(w * 0.5, h * 0.45);
+
+        // リングのドーム状法線グラデーション
+        const ringNorm = nmCtx.createRadialGradient(0, 0, 136, 0, 0, 168);
+        ringNorm.addColorStop(0.0, 'rgb(90, 128, 220)');
+        ringNorm.addColorStop(0.5, 'rgb(128, 128, 255)');
+        ringNorm.addColorStop(1.0, 'rgb(175, 128, 220)');
+        nmCtx.beginPath();
+        nmCtx.arc(0, 0, 152, 0, Math.PI * 2);
+        nmCtx.lineWidth = 22;
+        nmCtx.strokeStyle = ringNorm;
+        nmCtx.stroke();
+
+        // 中心コアの球面法線表現（左上ハイライト＝R高め/G低め）
+        const sphereNorm = nmCtx.createRadialGradient(-18, -18, 4, 0, 0, 56);
+        sphereNorm.addColorStop(0.0, 'rgb(170, 95, 255)');
+        sphereNorm.addColorStop(0.6, 'rgb(128, 128, 255)');
+        sphereNorm.addColorStop(1.0, 'rgb(85, 175, 210)');
+        nmCtx.beginPath();
+        nmCtx.arc(0, 0, 56, 0, Math.PI * 2);
+        nmCtx.fillStyle = sphereNorm;
+        nmCtx.fill();
+        nmCtx.restore();
+
+        return {
+          main: { canvas: mainCanvas, url: mainCanvas.toDataURL('image/png') },
+          mask: { canvas: maskCanvas, url: maskCanvas.toDataURL('image/png') },
+          noise: { canvas: noiseCanvas, url: noiseCanvas.toDataURL('image/png') },
+          fg: { canvas: fgCanvas, url: fgCanvas.toDataURL('image/png') },
+          normal: { canvas: normCanvas, url: normCanvas.toDataURL('image/png') }
+        };
+      }
+
+      // =========================================================
+      // 3. Three.js シーン・シェーダー構築
+      // =========================================================
+      const renderer = new THREE.WebGLRenderer({
+        canvas: dom.canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+      camera.position.set(0, 0, 4.6);
+
+      // カード全体をまとめる3Dグループ（3D傾斜を適用）
+      const cardGroup = new THREE.Group();
+      scene.add(cardGroup);
+
+      const CARD_WIDTH = 1.75;
+      const CARD_HEIGHT = 2.45;
+
+      // 初期テクスチャ作成
+      const initialSamples = createSampleTextures();
+
+      function makeTextureFromCanvas(canvas, isColor = true) {
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        if (isColor && THREE.SRGBColorSpace) {
+          tex.colorSpace = THREE.SRGBColorSpace;
+        }
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      const textures = {
+        main: makeTextureFromCanvas(initialSamples.main.canvas, true),
+        mask: makeTextureFromCanvas(initialSamples.mask.canvas, false),
+        noise: makeTextureFromCanvas(initialSamples.noise.canvas, false),
+        fg: makeTextureFromCanvas(initialSamples.fg.canvas, true),
+        normal: makeTextureFromCanvas(initialSamples.normal.canvas, false)
+      };
+
+      // サムネイル初期反映
+      dom.thumbs.main.src = initialSamples.main.url;
+      dom.thumbs.mask.src = initialSamples.mask.url;
+      dom.thumbs.noise.src = initialSamples.noise.url;
+      dom.thumbs.fg.src = initialSamples.fg.url;
+      dom.thumbs.normal.src = initialSamples.normal.url;
+
+      // ---------------------------------------------------------
+      // レイヤー1 & 2: ベースカード + HSVホログラム加算シェーダー
+      // ・カード面の法線（ワールド空間）と真下ベクトル (0.0, -1.0, 0.0) のなす角を計算
+      // ・角度と白黒ノイズ（3枚目）の輝度を組み合わせ、HSV -> RGB へ変換
+      // ・条件外/非対象領域は黒 (0,0,0) とし、1枚目のメイン画像に加算
+      // ・全体の透明度指定と、2枚目のマスクを掛け合わせる
+      // ---------------------------------------------------------
+      const baseCardMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: true,
+        uniforms: {
+          uMainTex: { value: textures.main },
+          uMaskTex: { value: textures.mask },
+          uNoiseTex: { value: textures.noise },
+          uCardOpacity: { value: state.cardOpacity },
+          uHoloIntensity: { value: state.holoIntensity },
+          uHueAngleWeight: { value: state.hueAngleWeight },
+          uHueShift: { value: state.hueShift }
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+
+          void main() {
+            vUv = uv;
+            // 現在のカード傾斜を反映したワールド法線ベクトル
+            vec4 worldNormal4 = modelMatrix * vec4(normal, 0.0);
+            vWorldNormal = normalize(worldNormal4.xyz);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D uMainTex;
+          uniform sampler2D uMaskTex;
+          uniform sampler2D uNoiseTex;
+          uniform float uCardOpacity;
+          uniform float uHoloIntensity;
+          uniform float uHueAngleWeight;
+          uniform float uHueShift;
+
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+
+          // HSV (h in [0,1], s in [0,1], v in [0,1]) -> RGB
+          vec3 hsv2rgb(vec3 c) {
+            vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+            vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+            return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+          }
+
+          void main() {
+            vec4 mainCol = texture2D(uMainTex, vUv);
+            float maskVal = dot(texture2D(uMaskTex, vUv).rgb, vec3(0.299, 0.587, 0.114));
+            float noiseVal = dot(texture2D(uNoiseTex, vUv).rgb, vec3(0.299, 0.587, 0.114));
+
+            // 面の法線と真下ベクトル (0.0, -1.0, 0.0) のなす角 (ラジアン: 0 ~ PI)
+            vec3 n = normalize(vWorldNormal);
+            vec3 downVec = vec3(0.0, -1.0, 0.0);
+            float cosTheta = clamp(dot(n, downVec), -1.0, 1.0);
+            float angleRad = acos(cosTheta); // 0(真下向き) ~ PI(真上向き)
+            float angleNorm = angleRad / 3.14159265; // 0.0 ~ 1.0
+
+            // 法線と真下ベクトルのなす角を色相の値として利用（白黒ノイズと合成）
+            // 真下(0,-1,0)に近づくほど（cosTheta > 0 / angleNorm < 0.5）強く反応
+            float downAlignment = clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0);
+
+            // 他は全て黒 (0,0,0) とするホログラム層を構築
+            vec3 holoLayer = vec3(0.0);
+            float activeMask = smoothstep(0.02, 0.98, maskVal);
+
+            // ノイズ輝度と法線角度から虹色HSV色相を算出
+            float hue = fract(
+              angleNorm * uHueAngleWeight +
+              noiseVal * 0.85 +
+              uHueShift
+            );
+
+            // なす角によるホログラムのエネルギー（他は黒に近づける）
+            float holoStrength = pow(downAlignment, 1.4) * activeMask * uHoloIntensity;
+            if (holoStrength > 0.001 && noiseVal > 0.01) {
+              vec3 rainbow = hsv2rgb(vec3(hue, 0.92, 1.0));
+              holoLayer = rainbow * noiseVal * holoStrength;
+            }
+
+            // 1枚目のメイン画像にホログラム層を加算し、透明度と2枚目のマスクを掛け合わせる
+            vec3 combinedRgb = mainCol.rgb + holoLayer;
+            float finalAlpha = mainCol.a * uCardOpacity * clamp(maskVal, 0.0, 1.0);
+
+            gl_FragColor = vec4(combinedRgb, finalAlpha);
+          }
+        `
+      });
+
+      const baseCardMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(CARD_WIDTH, CARD_HEIGHT, 1, 1),
+        baseCardMaterial
+      );
+      cardGroup.add(baseCardMesh);
+
+      // ---------------------------------------------------------
+      // レイヤー3: 前面透明PNG ＋ ノーマルマップ視差レイヤー
+      // ・ベースカードよりわずかに手前（Zオフセット＋視差シフト）に配置
+      // ・透明PNGのアルファがある場所の法線（ノーマルマップ）を掛け合わせ
+      // ---------------------------------------------------------
+      const fgParallaxMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uFgTex: { value: textures.fg },
+          uNormalTex: { value: textures.normal },
+          uCardOpacity: { value: state.cardOpacity },
+          uNormalStrength: { value: state.normalStrength },
+          uViewTilt: { value: new THREE.Vector2(0.0, 0.0) }
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+
+          void main() {
+            vUv = uv;
+            vec4 worldNormal4 = modelMatrix * vec4(normal, 0.0);
+            vWorldNormal = normalize(worldNormal4.xyz);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D uFgTex;
+          uniform sampler2D uNormalTex;
+          uniform float uCardOpacity;
+          uniform float uNormalStrength;
+          uniform vec2 uViewTilt;
+
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+
+          void main() {
+            vec4 fgCol = texture2D(uFgTex, vUv);
+
+            // 透明PNGにアルファが存在する領域のみ法線計算を適用
+            float alphaMask = smoothstep(0.02, 0.25, fgCol.a);
+            if (alphaMask <= 0.001) {
+              discard;
+            }
+
+            // ノーマルマップから接線空間法線 [-1, 1] を復元
+            vec3 mapN = texture2D(uNormalTex, vUv).xyz * 2.0 - 1.0;
+            mapN.xy *= uNormalStrength;
+            vec3 localNormal = normalize(mapN);
+
+            // カード面のワールド法線とノーマルマップの法線を合成
+            vec3 baseN = normalize(vWorldNormal);
+            vec3 combinedNormal = normalize(baseN + vec3(localNormal.xy * 0.85, localNormal.z * 0.5));
+
+            // 傾きに応じたライト方向ベクトルの計算
+            vec3 lightDir = normalize(vec3(
+              sin(uViewTilt.y * 1.4 + 0.35),
+              sin(uViewTilt.x * 1.4 + 0.45),
+              1.0
+            ));
+
+            // ランバート拡散光＋スペキュラハイライト
+            float ndotl = max(dot(combinedNormal, lightDir), 0.15);
+            vec3 viewDir = normalize(vec3(uViewTilt.y * 0.5, -uViewTilt.x * 0.5, 1.0));
+            vec3 halfVec = normalize(lightDir + viewDir);
+            float spec = pow(max(dot(combinedNormal, halfVec), 0.0), 28.0) * 0.45;
+
+            // アルファのある場所の法線シェーディングを透明PNGに乗算
+            float normalFactor = mix(1.0, clamp(ndotl * 1.15 + spec, 0.25, 1.85), alphaMask);
+            vec3 shadedRgb = fgCol.rgb * normalFactor;
+
+            gl_FragColor = vec4(shadedRgb, fgCol.a * uCardOpacity);
+          }
+        `
+      });
+
+      const fgParallaxMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(CARD_WIDTH, CARD_HEIGHT, 1, 1),
+        fgParallaxMaterial
+      );
+      fgParallaxMesh.position.set(0, 0, state.parallaxDepth);
+      cardGroup.add(fgParallaxMesh);
+
+      // =========================================================
+      // 4. 画像アップロード＆サンプル読み込み処理
+      // =========================================================
+      function loadImageFile(file, slotKey) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const dataUrl = e.target.result;
+          const img = new Image();
+          img.onload = function () {
+            const tex = new THREE.Texture(img);
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.wrapS = THREE.ClampToEdgeWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            const isColor = slotKey === 'main' || slotKey === 'fg';
+            if (isColor && THREE.SRGBColorSpace) {
+              tex.colorSpace = THREE.SRGBColorSpace;
+            }
+            tex.needsUpdate = true;
+
+            if (textures[slotKey]) {
+              textures[slotKey].dispose();
+            }
+            textures[slotKey] = tex;
+
+            if (slotKey === 'main') baseCardMaterial.uniforms.uMainTex.value = tex;
+            if (slotKey === 'mask') baseCardMaterial.uniforms.uMaskTex.value = tex;
+            if (slotKey === 'noise') baseCardMaterial.uniforms.uNoiseTex.value = tex;
+            if (slotKey === 'fg') fgParallaxMaterial.uniforms.uFgTex.value = tex;
+            if (slotKey === 'normal') fgParallaxMaterial.uniforms.uNormalTex.value = tex;
+
+            if (dom.thumbs[slotKey]) {
+              dom.thumbs[slotKey].src = dataUrl;
+            }
+            showToast(`「${file.name}」を反映しました`);
+          };
+          img.onerror = function () {
+            showToast('画像の読み込みに失敗しました');
+          };
+          img.src = dataUrl;
+        };
+        reader.onerror = function () {
+          showToast('ファイルの読み取りに失敗しました');
+        };
+        reader.readAsDataURL(file);
+      }
+
+      Object.keys(dom.inputs).forEach((key) => {
+        const inputEl = dom.inputs[key];
+        if (!inputEl) return;
+        inputEl.addEventListener('change', (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          loadImageFile(file, key);
+          ev.target.value = '';
+        });
+      });
+
+      dom.btnSample.addEventListener('click', () => {
+        const samples = createSampleTextures();
+        const keys = ['main', 'mask', 'noise', 'fg', 'normal'];
+        keys.forEach((k) => {
+          const isColor = k === 'main' || k === 'fg';
+          const newTex = makeTextureFromCanvas(samples[k].canvas, isColor);
+          if (textures[k]) textures[k].dispose();
+          textures[k] = newTex;
+          dom.thumbs[k].src = samples[k].url;
+        });
+
+        baseCardMaterial.uniforms.uMainTex.value = textures.main;
+        baseCardMaterial.uniforms.uMaskTex.value = textures.mask;
+        baseCardMaterial.uniforms.uNoiseTex.value = textures.noise;
+        fgParallaxMaterial.uniforms.uFgTex.value = textures.fg;
+        fgParallaxMaterial.uniforms.uNormalTex.value = textures.normal;
+
+        showToast('サンプルカード（5レイヤー）を読み込みました');
+      });
+
+      // =========================================================
+      // 5. スライダー同期処理
+      // =========================================================
+      function bindSlider(sliderEl, valEl, formatter, onUpdate) {
+        if (!sliderEl) return;
+        const sync = () => {
+          const num = parseFloat(sliderEl.value);
+          if (valEl) valEl.textContent = formatter(num);
+          onUpdate(num);
+        };
+        sliderEl.addEventListener('input', sync);
+        sliderEl.addEventListener('change', sync);
+        sync();
+      }
+
+      bindSlider(dom.sliders.tilt, dom.vals.tilt, (v) => v.toFixed(2), (v) => {
+        state.tiltSensitivity = v;
+      });
+      bindSlider(dom.sliders.opacity, dom.vals.opacity, (v) => v.toFixed(2), (v) => {
+        state.cardOpacity = v;
+        baseCardMaterial.uniforms.uCardOpacity.value = v;
+        fgParallaxMaterial.uniforms.uCardOpacity.value = v;
+      });
+      bindSlider(dom.sliders.holo, dom.vals.holo, (v) => v.toFixed(2), (v) => {
+        state.holoIntensity = v;
+        baseCardMaterial.uniforms.uHoloIntensity.value = v;
+      });
+      bindSlider(dom.sliders.hueWeight, dom.vals.hueWeight, (v) => v.toFixed(2), (v) => {
+        state.hueAngleWeight = v;
+        baseCardMaterial.uniforms.uHueAngleWeight.value = v;
+      });
+      bindSlider(dom.sliders.hueShift, dom.vals.hueShift, (v) => v.toFixed(2), (v) => {
+        state.hueShift = v;
+        baseCardMaterial.uniforms.uHueShift.value = v;
+      });
+      bindSlider(dom.sliders.parallax, dom.vals.parallax, (v) => v.toFixed(2), (v) => {
+        state.parallaxDepth = v;
+      });
+      bindSlider(dom.sliders.normalStrength, dom.vals.normalStrength, (v) => v.toFixed(2), (v) => {
+        state.normalStrength = v;
+        fgParallaxMaterial.uniforms.uNormalStrength.value = v;
+      });
+
+      // =========================================================
+      // 6. ポインター / タッチ / ジャイロスコープ入力
+      // =========================================================
+      const MAX_TILT_RAD = 0.62; // 最大約35度の傾き
+
+      function applyPointerDelta(dx, dy) {
+        const rect = dom.viewport.getBoundingClientRect();
+        const normX = dx / Math.max(rect.width * 0.5, 1);
+        const normY = dy / Math.max(rect.height * 0.5, 1);
+
+        state.targetRotY = THREE.MathUtils.clamp(
+          state.targetRotY + normX * MAX_TILT_RAD * state.tiltSensitivity,
+          -MAX_TILT_RAD,
+          MAX_TILT_RAD
+        );
+        state.targetRotX = THREE.MathUtils.clamp(
+          state.targetRotX + normY * MAX_TILT_RAD * state.tiltSensitivity,
+          -MAX_TILT_RAD,
+          MAX_TILT_RAD
+        );
+      }
+
+      dom.viewport.addEventListener('pointerdown', (e) => {
+        state.isDragging = true;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.isDragging) {
+          // 非ドラッグ時もビューポート内のカーソル位置に応じた微細な3D傾斜
+          const rect = dom.viewport.getBoundingClientRect();
+          if (
+            e.clientX >= rect.left &&
+            e.clientX <= rect.right &&
+            e.clientY >= rect.top &&
+            e.clientY <= rect.bottom &&
+            !state.gyroEnabled
+          ) {
+            const cx = (e.clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5);
+            const cy = (e.clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5);
+            state.targetRotY = THREE.MathUtils.clamp(
+              cx * 0.35 * state.tiltSensitivity,
+              -MAX_TILT_RAD,
+              MAX_TILT_RAD
+            );
+            state.targetRotX = THREE.MathUtils.clamp(
+              cy * 0.35 * state.tiltSensitivity,
+              -MAX_TILT_RAD,
+              MAX_TILT_RAD
+            );
+          }
+          return;
+        }
+
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        applyPointerDelta(dx, dy);
+      });
+
+      window.addEventListener('pointerup', () => {
+        state.isDragging = false;
+      });
+
+      window.addEventListener('pointercancel', () => {
+        state.isDragging = false;
+      });
+
+      if (dom.btnResetTilt) {
+        dom.btnResetTilt.addEventListener('click', () => {
+          state.targetRotX = 0;
+          state.targetRotY = 0;
+          state.gyroBaseBeta = null;
+          state.gyroBaseGamma = null;
+          showToast('カードの傾きを正面にリセットしました');
+        });
+      }
+
+      // ジャイロスコープ (DeviceOrientationEvent) ハンドラ
+      function handleDeviceOrientation(event) {
+        if (!state.gyroEnabled) return;
+        if (event.beta === null || event.gamma === null) return;
+
+        if (state.gyroBaseBeta === null || state.gyroBaseGamma === null) {
+          state.gyroBaseBeta = event.beta;
+          state.gyroBaseGamma = event.gamma;
+        }
+
+        const deltaBeta = event.beta - state.gyroBaseBeta;   // 前後傾き
+        const deltaGamma = event.gamma - state.gyroBaseGamma; // 左右傾き
+
+        const radX = THREE.MathUtils.degToRad(deltaBeta * 0.9 * state.tiltSensitivity);
+        const radY = THREE.MathUtils.degToRad(deltaGamma * 0.9 * state.tiltSensitivity);
+
+        state.targetRotX = THREE.MathUtils.clamp(radX, -MAX_TILT_RAD, MAX_TILT_RAD);
+        state.targetRotY = THREE.MathUtils.clamp(radY, -MAX_TILT_RAD, MAX_TILT_RAD);
+      }
+
+      async function enableGyroscope() {
+        if (state.gyroEnabled) {
+          state.gyroEnabled = false;
+          window.removeEventListener('deviceorientation', handleDeviceOrientation);
+          dom.gyroLabel.textContent = 'ジャイロ';
+          dom.btnGyro.classList.remove('border-sky-400', 'text-sky-300');
+          showToast('ジャイロスコープをOFFにしました');
+          return;
+        }
+
+        // HTTPS環境チェック（localhost以外の非HTTPSではセンサーがブロックされる場合がある）
+        const isSecure =
+          window.isSecureContext ||
+          location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+
+        if (!isSecure) {
+          showToast('HTTPS環境で開くとiPhoneのジャイロを利用できます');
+          return;
+        }
+
+        if (typeof DeviceOrientationEvent === 'undefined') {
+          showToast('このブラウザはジャイロスコープに非対応です');
+          return;
+        }
+
+        try {
+          state.gyroBaseBeta = null;
+          state.gyroBaseGamma = null;
+
+          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const permissionState = await DeviceOrientationEvent.requestPermission();
+            if (permissionState !== 'granted') {
+              showToast('許可されませんでした。設定の「モーションと画面の向き」やタブ再読込をご確認ください');
+              return;
+            }
+          }
+
+          state.gyroEnabled = true;
+          window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+          dom.gyroLabel.textContent = 'ジャイロON';
+          dom.btnGyro.classList.add('border-sky-400', 'text-sky-300');
+          showToast('ジャイロスコープを有効化しました');
+        } catch (err) {
+          // 埋め込み枠やChromeの仕様でrequestPermissionが例外になるケースへのフォールバック試行
+          try {
+            state.gyroEnabled = true;
+            window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+            dom.gyroLabel.textContent = 'ジャイロON';
+            dom.btnGyro.classList.add('border-sky-400', 'text-sky-300');
+            showToast('ジャイロ受信を試行中（HTTPS・独立タブを推奨）');
+          } catch (fallbackErr) {
+            showToast('ジャイロを許可できませんでした。HTTPSや独立ウィンドウでお試しください');
+          }
+        }
+      }
+
+      dom.btnGyro.addEventListener('click', enableGyroscope);
+
+      // =========================================================
+      // 7. UI非表示トグル（ボタン＆ 'H' キー）
+      // =========================================================
+      function setUiHidden(hidden) {
+        state.uiHidden = hidden;
+
+        if (hidden) {
+          dom.topHeader.classList.add('opacity-0', 'pointer-events-none', '-translate-y-3');
+          dom.bottomStatus.classList.add('opacity-0', 'pointer-events-none', 'translate-y-3');
+          dom.controlPanel.classList.add('hidden');
+          dom.btnRestoreUi.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+          dom.btnRestoreUi.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
+        } else {
+          dom.topHeader.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-3');
+          dom.bottomStatus.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-3');
+          dom.controlPanel.classList.remove('hidden');
+          dom.btnRestoreUi.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
+          dom.btnRestoreUi.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+        }
+
+        resizeRenderer();
+      }
+
+      dom.btnHideUi.addEventListener('click', () => setUiHidden(true));
+      dom.btnRestoreUi.addEventListener('click', () => setUiHidden(false));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') {
+          if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+          setUiHidden(!state.uiHidden);
+        }
+      });
+
+      // =========================================================
+      // 8. レスポンシブサイズ調整＆アニメーションループ
+      // =========================================================
+      function resizeRenderer() {
+        const rect = dom.viewport.getBoundingClientRect();
+        const width = Math.max(rect.width, 1);
+        const height = Math.max(rect.height, 1);
+
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height, false);
+
+        // 画面幅・縦横比に応じてカメラ距離を自動調整しカード全体が収まるようにする
+        const aspect = width / height;
+        const baseDist = aspect < 0.85 ? 5.6 : 4.5;
+        camera.position.z = baseDist;
+      }
+
+      window.addEventListener('resize', resizeRenderer);
+      resizeRenderer();
+
+      const worldNormalVec = new THREE.Vector3(0, 0, 1);
+      const downVector = new THREE.Vector3(0, -1, 0);
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        // 滑らかな補間（ダンピング）
+        const lerpFactor = 0.12;
+        state.currentRotX += (state.targetRotX - state.currentRotX) * lerpFactor;
+        state.currentRotY += (state.targetRotY - state.currentRotY) * lerpFactor;
+
+        cardGroup.rotation.x = state.currentRotX;
+        cardGroup.rotation.y = state.currentRotY;
+
+        // ワールド行列を更新して法線と真下ベクトル (0, -1, 0) のなす角を計算
+        cardGroup.updateMatrixWorld(true);
+        worldNormalVec.set(0, 0, 1).transformDirection(cardGroup.matrixWorld).normalize();
+
+        const dotDown = THREE.MathUtils.clamp(worldNormalVec.dot(downVector), -1, 1);
+        const angleRad = Math.acos(dotDown);
+        const angleDeg = THREE.MathUtils.radToDeg(angleRad);
+        const angleNorm = angleRad / Math.PI;
+        const approxHue = ((angleNorm * state.hueAngleWeight + state.hueShift) % 1 + 1) % 1;
+
+        // 前面透明PNGの視差シフト（Zオフセット＋傾きに応じたXY視差）
+        fgParallaxMesh.position.z = state.parallaxDepth;
+        fgParallaxMesh.position.x = Math.sin(state.currentRotY) * state.parallaxDepth * 0.85;
+        fgParallaxMesh.position.y = -Math.sin(state.currentRotX) * state.parallaxDepth * 0.85;
+        fgParallaxMaterial.uniforms.uViewTilt.value.set(state.currentRotX, state.currentRotY);
+
+        // HUD数値更新
+        if (!state.uiHidden) {
+          dom.hudAngle.textContent = `${angleDeg.toFixed(1)}°`;
+          dom.hudHue.textContent = approxHue.toFixed(2);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        resizeRenderer();
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
